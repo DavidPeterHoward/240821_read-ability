@@ -1,0 +1,348 @@
+import sys
+import os
+import json
+from PyQt6.QtWidgets import (QApplication, QMainWindow, QTextEdit, QVBoxLayout, QHBoxLayout, 
+                             QWidget, QPushButton, QFileDialog, QLabel, QScrollArea, QSplitter, 
+                             QMenu, QDialog, QProgressDialog, QFontDialog, QColorDialog, QInputDialog,
+                             QListWidget, QMessageBox)
+from PyQt6.QtGui import QFont, QColor, QPixmap, QTextCharFormat, QAction
+from PyQt6.QtCore import Qt, QSize
+import fitz
+import pdfplumber
+from PIL import Image
+import io
+
+class PDFContent:
+    def __init__(self):
+        self.pages = []
+
+    def add_page(self, text, tables, thumbnail):
+        self.pages.append({
+            'text': text,
+            'tables': tables,
+            'thumbnail': thumbnail
+        })
+
+class Library:
+    def __init__(self):
+        self.books = []
+        self.definitions = {}
+
+    def add_book(self, path):
+        if path not in self.books:
+            self.books.append(path)
+
+    def remove_book(self, path):
+        if path in self.books:
+            self.books.remove(path)
+
+    def add_definition(self, word, definition):
+        self.definitions[word] = definition
+
+class PDFReaderApp(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.pdf_content = PDFContent()
+        self.library = Library()
+        self.current_book = None
+        self.load_library()
+        self.initUI()
+
+    def initUI(self):
+        self.setWindowTitle('Enhanced PDF Reader')
+        self.setGeometry(100, 100, 1200, 800)
+
+        central_widget = QWidget(self)
+        self.setCentralWidget(central_widget)
+        main_layout = QHBoxLayout(central_widget)
+
+        # Thumbnail scroll area
+        self.thumbnail_scroll = QScrollArea()
+        self.thumbnail_scroll.setWidgetResizable(True)
+        self.thumbnail_widget = QWidget()
+        self.thumbnail_layout = QVBoxLayout(self.thumbnail_widget)
+        self.thumbnail_scroll.setWidget(self.thumbnail_widget)
+        self.thumbnail_scroll.setFixedWidth(200)
+
+        # Content scroll area
+        self.content_scroll = QScrollArea()
+        self.content_scroll.setWidgetResizable(True)
+        content_widget = QWidget()
+        self.content_layout = QVBoxLayout(content_widget)
+        self.content_scroll.setWidget(content_widget)
+
+        # Add scroll areas to a splitter
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.addWidget(self.thumbnail_scroll)
+        splitter.addWidget(self.content_scroll)
+        main_layout.addWidget(splitter)
+
+        # Create menu bar
+        self.create_menu_bar()
+
+    def create_menu_bar(self):
+        menubar = self.menuBar()
+
+        # File menu
+        file_menu = menubar.addMenu('File')
+        open_action = QAction('Open PDF', self)
+        open_action.triggered.connect(self.open_pdf)
+        file_menu.addAction(open_action)
+
+        # Library menu
+        library_menu = menubar.addMenu('Library')
+        view_library_action = QAction('View Library', self)
+        view_library_action.triggered.connect(self.view_library)
+        library_menu.addAction(view_library_action)
+
+        # Definitions menu
+        definitions_menu = menubar.addMenu('Definitions')
+        view_definitions_action = QAction('View Definitions', self)
+        view_definitions_action.triggered.connect(self.view_definitions)
+        definitions_menu.addAction(view_definitions_action)
+
+    def load_library(self):
+        if os.path.exists('library.json'):
+            with open('library.json', 'r') as f:
+                data = json.load(f)
+                self.library.books = data.get('books', [])
+                self.library.definitions = data.get('definitions', {})
+
+    def save_library(self):
+        with open('library.json', 'w') as f:
+            json.dump({
+                'books': self.library.books,
+                'definitions': self.library.definitions
+            }, f)
+
+    def view_library(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Library")
+        layout = QVBoxLayout(dialog)
+
+        list_widget = QListWidget()
+        for book in self.library.books:
+            list_widget.addItem(book)
+        layout.addWidget(list_widget)
+
+        open_button = QPushButton("Open Selected")
+        open_button.clicked.connect(lambda: self.open_from_library(list_widget.currentItem().text() if list_widget.currentItem() else None))
+        layout.addWidget(open_button)
+
+        remove_button = QPushButton("Remove Selected")
+        remove_button.clicked.connect(lambda: self.remove_from_library(list_widget.currentItem().text() if list_widget.currentItem() else None))
+        layout.addWidget(remove_button)
+
+        dialog.exec()
+
+    def open_from_library(self, path):
+        if path:
+            self.load_pdf(path)
+
+    def remove_from_library(self, path):
+        if path:
+            self.library.remove_book(path)
+            self.save_library()
+            self.view_library()  # Refresh the library view
+
+    def view_definitions(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Definitions")
+        layout = QVBoxLayout(dialog)
+
+        for word, definition in self.library.definitions.items():
+            label = QLabel(f"<b>{word}</b>: {definition}")
+            label.setWordWrap(True)
+            layout.addWidget(label)
+
+        dialog.exec()
+
+    def load_pdf(self, file_name):
+        self.pdf_content = PDFContent()
+        doc = fitz.open(file_name)
+        
+        with pdfplumber.open(file_name) as pdf:
+            for i, page in enumerate(pdf.pages):
+                text = page.extract_text()
+                tables = page.extract_tables()
+                
+                # Create higher resolution thumbnail
+                thumb = doc[i].get_pixmap(matrix=fitz.Matrix(0.5, 0.5))  # Increased from 0.2 to 0.5
+                thumbnail = Image.frombytes("RGB", [thumb.width, thumb.height], thumb.samples)
+                
+                self.pdf_content.add_page(text, tables, thumbnail)
+
+        doc.close()
+        self.display_content()
+        self.library.add_book(file_name)
+        self.current_book = file_name
+        self.save_library()
+
+    def display_content(self):
+        # Clear existing content
+        for i in reversed(range(self.content_layout.count())): 
+            self.content_layout.itemAt(i).widget().setParent(None)
+        for i in reversed(range(self.thumbnail_layout.count())): 
+            self.thumbnail_layout.itemAt(i).widget().setParent(None)
+
+        for i, page in enumerate(self.pdf_content.pages):
+            # Add thumbnail
+            thumb_label = QLabel()
+            thumb_pixmap = self.pil_image_to_qpixmap(page['thumbnail'])
+            thumb_label.setPixmap(thumb_pixmap.scaled(QSize(180, 240), Qt.AspectRatioMode.KeepAspectRatio))
+            self.thumbnail_layout.addWidget(thumb_label)
+
+            # Add content
+            page_widget = QWidget()
+            page_layout = QVBoxLayout(page_widget)
+
+            # Add page number
+            page_label = QLabel(f"Page {i+1}")
+            page_layout.addWidget(page_label)
+
+            # Add text
+            text_edit = QTextEdit()
+            text_edit.setPlainText(page['text'])
+            text_edit.setMinimumHeight(300)  # Make text boxes larger
+            text_edit.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            text_edit.customContextMenuRequested.connect(self.show_context_menu)
+            page_layout.addWidget(text_edit)
+
+            # Add tables
+            for table in page['tables']:
+                table_widget = QTextEdit()
+                table_text = '\n'.join(['\t'.join([str(cell) if cell is not None else '' for cell in row]) for row in table])
+                table_widget.setPlainText(table_text)
+                page_layout.addWidget(table_widget)
+
+            self.content_layout.addWidget(page_widget)
+
+    def pil_image_to_qpixmap(self, pil_image):
+        byte_array = io.BytesIO()
+        pil_image.save(byte_array, format='PNG')
+        qpixmap = QPixmap()
+        qpixmap.loadFromData(byte_array.getvalue())
+        return qpixmap
+
+    def setup_llm(self):
+        self.llm = Ollama(model="llama3.1:8b-instruct-q4_0")
+        self.define_prompt = PromptTemplate(
+            input_variables=["word"],
+            template="Define the word '{word}'. Provide its definition, usage, synonyms, antonyms, and pronunciation guide (in the format 'word: pro-nun-ci-a-tion')."
+        )
+        self.define_chain = self.define_prompt | self.llm | RunnablePassthrough()
+
+    def setup_tts(self):
+        self.engine = pyttsx3.init()
+
+    def show_context_menu(self, position):
+        text_edit = self.sender()
+        if not isinstance(text_edit, QTextEdit):
+            return
+
+        context_menu = QMenu(text_edit)
+        
+        # Text formatting options
+        font_action = context_menu.addAction("Change Font")
+        font_weight_action = context_menu.addAction("Change Font Weight")
+        font_size_action = context_menu.addAction("Change Font Size")
+        text_color_action = context_menu.addAction("Change Text Color")
+        bg_color_action = context_menu.addAction("Change Background Color")
+        line_width_action = context_menu.addAction("Change Line Width")
+        
+        # Add define action
+        define_action = context_menu.addAction("Define Selected Text")
+
+        # Connect actions
+        font_action.triggered.connect(lambda: self.change_font(text_edit))
+        font_weight_action.triggered.connect(lambda: self.change_font_weight(text_edit))
+        font_size_action.triggered.connect(lambda: self.change_font_size(text_edit))
+        text_color_action.triggered.connect(lambda: self.change_text_color(text_edit))
+        bg_color_action.triggered.connect(lambda: self.change_background_color(text_edit))
+        line_width_action.triggered.connect(lambda: self.change_line_width(text_edit))
+        define_action.triggered.connect(lambda: self.define_text(text_edit))
+        
+        context_menu.exec(text_edit.mapToGlobal(position))
+
+    def define_text(self, text_edit):
+        selected_text = text_edit.textCursor().selectedText()
+        if selected_text:
+            definition, ok = QInputDialog.getText(self, "Define Text", f"Enter definition for '{selected_text}':")
+            if ok and definition:
+                self.library.add_definition(selected_text, definition)
+                self.save_library()
+                QMessageBox.information(self, "Definition Saved", f"Definition for '{selected_text}' has been saved.")
+
+    def define_word(self, word):
+        if not word:
+            return
+        result = self.define_chain.invoke({"word": word})
+        self.show_definition_dialog(word, result)
+
+    def show_definition_dialog(self, word, definition):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"Definition: {word}")
+        layout = QVBoxLayout(dialog)
+        
+        text_edit = QTextEdit()
+        text_edit.setPlainText(definition)
+        text_edit.setReadOnly(True)
+        layout.addWidget(text_edit)
+        
+        pronounce_button = QPushButton("Pronounce")
+        pronounce_button.clicked.connect(lambda: self.pronounce_word(word))
+        layout.addWidget(pronounce_button)
+        
+        dialog.exec()
+
+    def pronounce_word(self, word):
+        self.engine.say(word)
+        self.engine.runAndWait()
+
+    def open_pdf(self):
+        file_name, _ = QFileDialog.getOpenFileName(self, 'Open PDF', '', 'PDF Files (*.pdf)')
+        if file_name:
+            self.load_pdf(file_name)
+            
+    def change_font(self, text_edit):
+        font, ok = QFontDialog.getFont(text_edit.font(), self)
+        if ok:
+            text_edit.setFont(font)
+
+    def change_font_weight(self, text_edit):
+        weights = ["Normal", "Bold"]
+        weight, ok = QInputDialog.getItem(self, "Font Weight", "Select font weight:", weights, 0, False)
+        if ok:
+            font = text_edit.font()
+            font.setWeight(QFont.Weight.Bold if weight == "Bold" else QFont.Weight.Normal)
+            text_edit.setFont(font)
+
+    def change_font_size(self, text_edit):
+        size, ok = QInputDialog.getInt(self, "Font Size", "Enter font size:", text_edit.font().pointSize(), 1, 100)
+        if ok:
+            font = text_edit.font()
+            font.setPointSize(size)
+            text_edit.setFont(font)
+
+    def change_text_color(self, text_edit):
+        color = QColorDialog.getColor(text_edit.textColor(), self)
+        if color.isValid():
+            text_edit.setTextColor(color)
+
+    def change_background_color(self, text_edit):
+        color = QColorDialog.getColor(text_edit.textColor(), self)
+        if color.isValid():
+            text_edit.setStyleSheet(f"background-color: {color.name()};")
+
+    def change_line_width(self, text_edit):
+        width, ok = QInputDialog.getInt(self, "Line Width", "Enter number of words per line:", 10, 1, 50)
+        if ok:
+            text_edit.setLineWrapColumnOrWidth(width * 10)  # Approximate width based on average word length
+            text_edit.setLineWrapMode(QTextEdit.LineWrapMode.FixedPixelWidth)
+
+
+if __name__ == '__main__':
+    app = QApplication(sys.argv)
+    ex = PDFReaderApp()
+    ex.show()
+    sys.exit(app.exec())

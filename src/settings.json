@@ -1,0 +1,16 @@
+{
+    "font": {
+        "family": "Arial",
+        "size": 12,
+        "color": "#000000"
+    },
+    "background_color": "#FFFFFF",
+    "line_width": 80,
+    "toc_font_size": 12,
+    "show_thumbnails": false,
+    "show_toc": true,
+    "show_definition_tooltips": true,
+    "cache_enabled": true,
+    "recent_files": [],
+    "layout": "Thumbnails | Content | ToC"
+}

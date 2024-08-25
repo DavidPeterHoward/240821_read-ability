@@ -1,0 +1,11 @@
+pdfplumber
+PyMuPDF
+PyQt6
+pyttsx3
+Pillow
+langchain
+transformers
+torch
+langchain_community
+nltk
+python-dotenv

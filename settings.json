@@ -1,0 +1,19 @@
+{
+    "font": {
+        "family": "Arial",
+        "size": 14,
+        "color": "#07002f"
+    },
+    "background_color": "#fffff0",
+    "line_width": 60,
+    "toc_font_size": 12,
+    "show_thumbnails": true,
+    "show_toc": false,
+    "show_definition_tooltips": true,
+    "cache_enabled": true,
+    "recent_files": [
+        "C:/Users/dphis/personal/pyth/240821_read-ability/src/pdf/superintelligence-paths-dangers-strategies-by-nick-bostrom.pdf",
+        "C:/Users/dphis/personal/pyth/240821_read-ability/superintelligence-paths-dangers-strategies-by-nick-bostrom.pdf"
+    ],
+    "layout": "Thumbnails | ToC | Content"
+}
