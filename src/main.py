@@ -78,6 +78,7 @@ class PDFReaderApp(QMainWindow):
         self.add_settings_menu(menubar)
         self.add_definitions_menu(menubar)
         self.add_prompts_menu(menubar)
+        
         # self.add_recent_files_menu(menubar)
         self.add_library_menu(menubar)
 
@@ -94,8 +95,14 @@ class PDFReaderApp(QMainWindow):
         file_menu = menubar.addMenu('File')
         self.add_menu_action(file_menu, 'Open PDF', self.open_pdf)
         self.add_menu_action(file_menu, 'Close PDF', self.close_pdf)
+        # self.add_menu_action(file_menu, 'Rescan Current PDF', self.rescan_pdf)
         file_menu.addSeparator()
         self.add_menu_action(file_menu, 'Exit', self.close)
+
+    # def rescan_pdf(self):
+    #     if self.current_book:
+    #         self.scan_pdf(self.current_book)
+    #         self.display_content()
 
     def add_view_menu(self, menubar):
         view_menu = menubar.addMenu('View')
@@ -463,7 +470,7 @@ class PDFReaderApp(QMainWindow):
 def setup_logging():
     log_file = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'pdf_reader.log')
     logging.basicConfig(
-        level=logging.DEBUG,
+        level=logging.INFO,
         format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
         filename=log_file,
         filemode='w'
@@ -475,9 +482,9 @@ def setup_logging():
     logging.getLogger('').addHandler(console)
 
 if __name__ == '__main__':
-    setup_logging()
-    logger = logging.getLogger(__name__)
-    logger.info("Starting PDF Reader application")
+    # setup_logging()
+    # logger = logging.getLogger(__name__)
+    # logger.info("Starting PDF Reader application")
 
     load_dotenv()
     app = QApplication(sys.argv)
@@ -491,3 +498,4 @@ if __name__ == '__main__':
     ex.show()
     
     sys.exit(app.exec())
+    

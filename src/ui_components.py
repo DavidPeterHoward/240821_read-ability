@@ -61,37 +61,29 @@ class ScrollableWidget(QScrollArea):
             if widget:
                 widget.setParent(None)
 
+
 class ThumbnailView(ScrollableWidget):
     thumbnail_clicked = pyqtSignal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        
 
     def update(self, pdf_content):
         self.clear()
-        max_width = 0
         for i, page in enumerate(pdf_content):
+            max_width = 0
             if page.thumbnail:
                 thumb_label = QLabel()
-                logger.debug(f"Creating thumbnail for page {i}")
                 pixmap = pil_image_to_qpixmap(page.thumbnail)
-                if pixmap.isNull():
-                    logger.warning(f"Failed to create pixmap for page {i}")
-                    continue
-                thumb_label.setPixmap(pixmap)
+                scaled_pixmap = scale_qpixmap(pixmap, 180, 240)
+                thumb_label.setPixmap(scaled_pixmap)
                 thumb_label.mousePressEvent = lambda event, index=i: self.thumbnail_clicked.emit(index)
-                self.layout.addWidget(thumb_label)
                 max_width = max(max_width, pixmap.width())
-                logger.debug(f"Thumbnail dimensions for page {i}: {pixmap.width()}x{pixmap.height()}")
-            else:
-                logger.warning(f"No thumbnail found for page {i}")
+                self.layout.addWidget(thumb_label)
 
-        if max_width > 0:
-            self.setFixedWidth(max_width + self.verticalScrollBar().width() + 10)  # Add some padding
-            logger.debug(f"Set ThumbnailView width to {self.width()}")
-        else:
-            logger.warning("No valid thumbnails found")
+        self.setFixedWidth(max_width + self.verticalScrollBar().width() + 10)  # Add some padding
             
 class ContentView(ScrollableWidget):
     selection_changed = pyqtSignal(str)
@@ -113,7 +105,25 @@ class ContentView(ScrollableWidget):
             action = context_menu.addAction(prompt['title'])
             action.triggered.connect(lambda _, p=prompt: self.custom_context_menu_requested.emit(position))
         context_menu.exec(self.mapToGlobal(position))
+        
+    def get_content(self):
+        content = []
+        for i in range(self.layout.count()):
+            widget = self.layout.itemAt(i).widget()
+            if isinstance(widget, QWidget):
+                for text_edit in widget.findChildren(QTextEdit):
+                    content.append(text_edit.toPlainText())
+        return content
 
+    def set_content(self, content):
+        for i, text in enumerate(content):
+            if i < self.layout.count():
+                widget = self.layout.itemAt(i).widget()
+                if isinstance(widget, QWidget):
+                    for text_edit in widget.findChildren(QTextEdit):
+                        text_edit.setPlainText(text)
+                        break
+                    
     def update(self, pdf_content):
         self.clear()
         for i, page in enumerate(pdf_content):
@@ -132,8 +142,8 @@ class ContentView(ScrollableWidget):
             text_edit.selectionChanged.connect(self.on_selection_changed)
             page_layout.addWidget(text_edit)
 
-            page.text_edit = text_edit  # Store reference to QTextEdit in PDFPage
-
+            page.text_edit = text_edit  
+            
             for table in page.tables:
                 table_widget = QTextEdit()
                 table_text = '\n'.join(['\t'.join([str(cell) if cell is not None else '' for cell in row]) for row in table])
@@ -226,7 +236,28 @@ class MainView(QSplitter):
         self.thumbnail_view.clear()
         self.content_view.clear()
         self.toc_view.clear()
-
+        
+    def show_image_modal(self, index):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"Page {index + 1}")
+        layout = QVBoxLayout(dialog)
+        
+        image_label = QLabel()
+        pixmap = self.pil_image_to_qpixmap(self.pdf_content.pages[index].thumbnail)
+        image_label.setPixmap(pixmap.scaled(QSize(600, 800), Qt.AspectRatioMode.KeepAspectRatio))
+        layout.addWidget(image_label)
+        
+        def navigate(delta):
+            nonlocal index
+            index = (index + delta) % len(self.pdf_content.pages)
+            pixmap = self.pil_image_to_qpixmap(self.pdf_content.pages[index].thumbnail)
+            image_label.setPixmap(pixmap.scaled(QSize(600, 800), Qt.AspectRatioMode.KeepAspectRatio))
+            dialog.setWindowTitle(f"Page {index + 1}")
+        
+        dialog.keyPressEvent = lambda event: navigate(1 if event.key() == Qt.Key.Key_Right else -1 if event.key() == Qt.Key.Key_Left else None)
+        
+        dialog.exec()
+        
     def change_layout(self, layout_option):
         # Remove all widgets
         while self.count() > 0:

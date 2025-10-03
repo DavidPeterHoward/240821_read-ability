@@ -22,13 +22,10 @@ def scale_qpixmap(pixmap, width, height):
     """Scale a QPixmap to the specified width and height while maintaining aspect ratio."""
     return pixmap.scaled(width, height, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
 
+
 def create_placeholder_thumbnail(width=100, height=150, color=(200, 200, 200)):
     """Create a simple placeholder image."""
     return Image.new('RGB', (width, height), color=color)
-
-# def scale_qpixmap(pixmap, width, height):
-#     """Scale a QPixmap to the specified width and height while maintaining aspect ratio."""
-#     return pixmap.scaled(width, height, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
 
 def format_table_text(table):
     """Format a table (list of lists) as a string."""

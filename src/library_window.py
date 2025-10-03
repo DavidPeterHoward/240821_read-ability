@@ -75,7 +75,6 @@ class LibraryWindow(QMainWindow):
         
     def get_books_from_directory(self):
         books = []
-        logger.debug(f"Scanning PDF directory: {self.pdf_directory}")
         for filename in os.listdir(self.pdf_directory):
             if filename.lower().endswith('.pdf'):
                 file_path = os.path.join(self.pdf_directory, filename)
@@ -90,7 +89,6 @@ class LibraryWindow(QMainWindow):
                         'last_accessed': last_accessed,
                         'file_path': file_path
                     })
-        logger.debug(f"Found {len(books)} books in the directory")
         return books
 
     def create_menu_bar(self):

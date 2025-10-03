@@ -1,5 +1,5 @@
 from PIL import Image
-import pymupdf
+import fitz
 
 class PDFPage:
     def __init__(self, text, tables, thumbnail):
@@ -29,7 +29,7 @@ class Book:
 
     def extract_toc(self):
         try:
-            pdf_document = pymupdf.open(self.path)
+            pdf_document = fitz.open(self.path)
             self.toc = pdf_document.get_toc()
             pdf_document.close()
         except Exception as e:
@@ -62,3 +62,4 @@ class Library:
 
     def get_definitions(self, word):
         return self.definitions.get(word, [])
+    
